@@ -161,22 +161,6 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
             this.output.connect(limiter);
             limiter.connect(this.ctx.destination);
             this.setMuted(this.muted);
-            const buffer = this.ctx.createBuffer(1, this.ctx.sampleRate * 3, this.ctx.sampleRate);
-            const samples = buffer.getChannelData(0);
-            let drift = 0;
-            for (let i=0; i<samples.length; i++) {
-              drift = .96 * drift + .04 * (Math.random() * 2 - 1);
-              samples[i] = drift * Math.sin(Math.PI * i / samples.length) * .26;
-            }
-            const breeze = this.ctx.createBufferSource();
-            breeze.buffer = buffer;
-            breeze.loop = true;
-            const filter = this.ctx.createBiquadFilter();
-            filter.type = 'lowpass';
-            filter.frequency.value = 450;
-            breeze.connect(filter);
-            filter.connect(this.output);
-            breeze.start();
           } catch {
             return;
           }
