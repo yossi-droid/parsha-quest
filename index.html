@@ -72,7 +72,7 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
       <div class="eyebrow">Parsha Lech Lecha</div>
       <h1>Parsha Quest 3D</h1>
       <p class="subtitle">Battle of the Kings</p>
-      <p class="brief">Lead Avram against the generals and the four kings. The five kings come to help you free Lot from his cage. Rescue the travelers and bring everyone to the Golden Gate.</p>
+      <p class="brief">Lead Avram past the guards and face the four kings. The five allied kings come to help free Lot. Rescue the travelers and bring everyone to the Golden Gate.</p>
       <div class="keys">
         <span><b>WASD / Arrows</b> Move</span><span><b>Shift</b> Sprint</span>
         <span><b>Hold left click</b> Draw sling · release to fire</span><span><b>Right click / J</b> Sword combo</span>
@@ -93,7 +93,7 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
       <div class="panel mission">
         <div class="eyebrow">Objective</div>
         <div id="objective">Cross the valley</div>
-        <div class="tally" id="battleProgress">Generals 0/3</div>
+        <div class="tally" id="battleProgress">Guards 0/3</div>
         <div class="tally">Rescued <span id="rescuedCount">0</span>/<span id="totalRescue">4</span> · Safe <span id="safeCount">0</span>/4</div>
       </div>
       <div class="panel options" aria-label="Camera angles and sound">
@@ -718,18 +718,27 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
         const mouth = piece(body,ball,hair,0,1.678,-.253);
         mouth.scale.set(.048,.009,.008);
       }
-      const arms = [], legs = [];
+      const arms = [], legs = [], knees = [], ankles = [];
       for (const sign of [-1, 1]) {
         const leg = new THREE.Group();
         leg.position.set(sign * .22,.55,0);
         body.add(leg);
-        piece(leg,new THREE.CylinderGeometry(.105,.082,.38,8),cloth,0,-.18,0);
-        const boot = piece(leg,ball,leather,0,-.44,-.047);
-        boot.scale.set(.12,.1,.18);
-        const sole = piece(leg,ball,clothShade,0,-.509,-.06);
-        sole.scale.set(.123,.034,.18);
-        const greave = piece(leg,new THREE.CylinderGeometry(.09,.109,.133,10),leather,0,-.33,0);
+        piece(leg,new THREE.CylinderGeometry(.105,.088,.27,8),cloth,0,-.12,0);
+        const knee = new THREE.Group();
+        knee.position.y = -.245;
+        leg.add(knee);
+        knees.push(knee);
+        piece(knee,new THREE.CylinderGeometry(.093,.079,.21,8),clothShade,0,-.09,0);
+        const greave = piece(knee,new THREE.CylinderGeometry(.09,.102,.105,10),leather,0,-.13,0);
         greave.scale.z = .92;
+        const ankle = new THREE.Group();
+        ankle.position.y = -.20;
+        knee.add(ankle);
+        ankles.push(ankle);
+        const boot = piece(ankle,ball,leather,0,-.004,-.052);
+        boot.scale.set(.114,.085,.175);
+        const sole = piece(ankle,ball,clothShade,0,-.074,-.066);
+        sole.scale.set(.116,.028,.171);
         legs.push(leg);
         const arm = new THREE.Group();
         arm.position.set(sign * .39,1.38,0);
@@ -743,12 +752,13 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
         hand.scale.set(.092,.099,.095);
         arms.push(arm);
       }
-      let sword = null;
+      let sword = null, carriedItem = null;
       if (role === 'avram') {
         const satchel = piece(body,new THREE.BoxGeometry(.26,.30,.14),leather,.29,.83,.23);
         satchel.rotation.z = .13;
         piece(body,new THREE.BoxGeometry(.21,.085,.16),paleTrim,.29,.955,.23);
         sword = new THREE.Group();
+        carriedItem = sword;
         sword.position.set(0,-.45,0);
         sword.rotation.x = -.9;
         arms[1].add(sword);
@@ -758,6 +768,7 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
         piece(sword,new THREE.ConeGeometry(.08,.20,4),metal,0,.98,0);
       } else if (role === 'sentry') {
         const weapon = new THREE.Group();
+        carriedItem = weapon;
         weapon.position.set(0,-.45,0);
         arms[1].add(weapon);
         if (carriedWeapon === 'crossbow') {
@@ -798,20 +809,32 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
         tie.rotation.z = -.18;
       }
       scene.add(root);
-      return { root, body, arms, legs, tail, sword, phase: 0 };
+      return { root, body, arms, legs, knees, ankles, tail, sword, carriedItem, phase: 0, gait:0 };
     }
 
     function poseCharacter(char, dt, speed, rightPose = 0, leftPose = 0) {
-      char.phase += dt * speed * 2.1;
-      const swing = Math.sin(char.phase) * Math.min(.62, speed * .12);
-      const blend = 1 - Math.exp(-18 * dt);
-      char.legs[0].rotation.x = THREE.MathUtils.lerp(char.legs[0].rotation.x, swing, blend);
-      char.legs[1].rotation.x = THREE.MathUtils.lerp(char.legs[1].rotation.x, -swing, blend);
-      char.arms[0].rotation.x = THREE.MathUtils.lerp(char.arms[0].rotation.x, -swing * .65 + leftPose, blend);
-      char.arms[1].rotation.x = THREE.MathUtils.lerp(char.arms[1].rotation.x, swing * .65 + rightPose, blend);
-      char.body.position.y = Math.abs(swing) * .11;
-      char.tail.rotation.x = Math.min(.13,speed*.012);
-      char.tail.rotation.y = swing*.085;
+      const blend = 1 - Math.exp(-16 * dt);
+      char.gait = THREE.MathUtils.lerp(char.gait,Math.min(1,speed/3.1),blend);
+      const run = THREE.MathUtils.smoothstep(speed,5.5,10.3);
+      if (speed>.1) char.phase = (char.phase+dt*(3.6+speed*.96))%(Math.PI*2);
+      for (let index=0; index<2; index++) {
+        const cycle = char.phase+index*Math.PI;
+        const stride = Math.sin(cycle);
+        const recovery = Math.max(0,Math.cos(cycle-.36));
+        const hip = stride * (.43+run*.29) * char.gait;
+        const knee = -Math.pow(recovery,1.55)*(.63+run*.33)*char.gait;
+        const ankle = (-hip*.72-knee*.70+.06*stride)*char.gait;
+        char.legs[index].rotation.x = THREE.MathUtils.lerp(char.legs[index].rotation.x,hip,blend);
+        char.knees[index].rotation.x = THREE.MathUtils.lerp(char.knees[index].rotation.x,knee,blend);
+        char.ankles[index].rotation.x = THREE.MathUtils.lerp(char.ankles[index].rotation.x,ankle,blend);
+        const carry = index ? rightPose : leftPose;
+        const swing = -stride*(.29+run*.23)*char.gait;
+        char.arms[index].rotation.x = THREE.MathUtils.lerp(char.arms[index].rotation.x,carry+swing,blend);
+      }
+      char.body.position.y = (.022+.045*Math.pow(Math.cos(char.phase),2))*char.gait;
+      char.body.position.x = Math.sin(char.phase)*.032*char.gait;
+      char.tail.rotation.x = Math.min(.15,speed*.014);
+      char.tail.rotation.y = Math.sin(char.phase)*.16*char.gait;
     }
 
     // Batch the valley's small details so they don't add individual draw calls.
@@ -852,6 +875,7 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
 
     // Player: Avram
     const avram = createCharacter(0x254f69, 0xe1b45e, 'avram');
+    avram.body.scale.set(.83,1,.90);
     const sling = new THREE.Group();
     const slingWood = surface(0xb97743);
     const slingWrap = surface(0x40302a);
@@ -1052,7 +1076,7 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
       [0,-2,1], [-6,-6,1], [6,-8,1],
       [-9,-12,2],[-3,-10,2],[3,-10,2],[9,-12,2],[-11,-18,2],
       [-5,-17,2],[0,-17,2],[6,-17,2],[11,-18,2],
-      [-6,-21,2,true],[-1,-22,2,true],[7,-22,2,true],[13,-21,2,true]
+      [-6,-21,3,true],[-1,-22,3,true],[7,-22,3,true],[13,-21,3,true]
     ].map(([x,z,wave,king=false]) => ({x,z,wave,king,minX:x-2.7,maxX:x+2.7}));
 
     const sentrySkin = [0xbd805b,0xa97050,0xd3986d,0xc4885f,0xab7358];
@@ -1083,6 +1107,8 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
         maxHp: 2,
         alive: sp.wave === 1,
         defeated: false,
+        fallElapsed: 0,
+        fallSide: index%2 ? 1 : -1,
         alert: false,
         wave: sp.wave,
         king: sp.king,
@@ -1349,7 +1375,7 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
         ally.swing=Math.max(0,ally.swing-dt);
         let enemy=null;
         let nearestScore=20;
-        if (battlePhase === 'battle') {
+        if (battlePhase === 'battle' || battlePhase === 'kings') {
           for (const candidate of sentries) {
             if (!canAidAgainst(candidate) || !unobstructed(pos,candidate.char.root.position,.10)) continue;
             const target=candidate.char.root.position;
@@ -1419,18 +1445,31 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
       });
     }
 
+    function activateWave(wave) {
+      sentries.filter((enemy)=>enemy.wave===wave).forEach((enemy,index)=>{
+        enemy.alive=true;
+        enemy.char.root.visible=true;
+        enemy.attackCooldown=.45+(index%4)*.22;
+        enemy.alert=false;
+      });
+    }
+
+    function waveCleared(wave) {
+      return sentries.filter((enemy)=>enemy.wave===wave).every((enemy)=>enemy.defeated && !enemy.char.root.visible);
+    }
+
     function advanceBattle() {
-      if (battlePhase === 'opening' && sentries.filter((s) => s.wave===1).every((s) => s.defeated)) {
-        battlePhase = 'battle';
-        sentries.filter((s) => s.wave===2).forEach((s,i) => {
-          s.alive = true;
-          s.char.root.visible = true;
-          s.attackCooldown = .45+(i%4)*.22;
-          s.alert = false;
-        });
-        showToast('The four kings advance. The five kings rush to help Avram!',4200);
+      if (battlePhase==='opening' && waveCleared(1)) {
+        battlePhase='battle';
+        activateWave(2);
+        showToast('Level 2 · More guards arrive. The five allied kings rush to help!',4200);
         updateHUD();
-      } else if (battlePhase === 'battle' && sentries.every((s) => s.defeated)) {
+      } else if (battlePhase==='battle' && waveCleared(2)) {
+        battlePhase='kings';
+        activateWave(3);
+        showToast('Level 3 · The four kings come out to defend Lot’s cage!',4200);
+        updateHUD();
+      } else if (battlePhase==='kings' && sentries.filter((enemy)=>enemy.king).every((enemy)=>enemy.defeated)) {
         startFinale();
       }
     }
@@ -1479,7 +1518,7 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
         gathering.add(mesh);
         return {mesh,angle:i*2.399,height:(i%9)*.024, radius:.055+(i%6)*.057};
       });
-      const volleys = sentries.map((enemy,index) => {
+      const volleys = sentries.filter((enemy)=>enemy.king).map((enemy,index) => {
         const position=enemy.char.root.position;
         const distance=Math.hypot(position.x-player.x,position.z-player.z);
         if (distance<2.35) {
@@ -1571,7 +1610,7 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
         }
         if (volley.impact) poseFall(volley.enemy.char,elapsed-.97,volley.fallDirection);
       }
-      if (t>4.38 && !lot.rescued) {
+      if (t>4.23 && !lot.rescued) {
         lock.visible=false;
         lot.rescued=true;
         lot.beacon.visible=false;
@@ -1579,7 +1618,7 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
         Sound.rescue();
         updateHUD();
       }
-      cageDoor.rotation.y=-1.6*THREE.MathUtils.smoothstep(t,4.38,4.81);
+      cageDoor.rotation.y=-1.6*THREE.MathUtils.smoothstep(t,4.23,4.66);
       if (lot.rescued) {
         const exitProgress=THREE.MathUtils.smoothstep(t,4.72,5.51);
         lot.char.root.position.z=lot.z+exitProgress*1.94;
@@ -1588,7 +1627,7 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
       }
 
       const view=THREE.MathUtils.smoothstep(t,1.65,2.58);
-      const showCage=THREE.MathUtils.smoothstep(t,4.35,4.68);
+      const showCage=THREE.MathUtils.smoothstep(t,4.20,4.57);
       camera.position.copy(shot.player).addScaledVector(shot.forward,-3.6-view*6.7).addScaledVector(shot.right,4.1+view*2.1);
       camera.position.y=2.6+view*6.7;
       arcPoint.set(lot.x+4.5,3.65,lot.z+6.3);
@@ -1615,15 +1654,46 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
       }
     }
 
-    const fallTime=.62;
+    const floorContactTime=.39;
+    const fallTime=.69;
+    const floorVertex = new THREE.Vector3();
     let playerFall=0;
+
+    function lowestBodyPoint(character) {
+      character.body.updateWorldMatrix(true,true);
+      let lowest=Infinity;
+      character.body.traverseVisible((object)=>{
+        const vertices=object.geometry?.attributes.position;
+        if (!vertices) return;
+        for (let i=0;i<vertices.count;i++) {
+          floorVertex.fromBufferAttribute(vertices,i).applyMatrix4(object.matrixWorld);
+          lowest=Math.min(lowest,floorVertex.y);
+        }
+      });
+      return lowest;
+    }
+
     function poseFall(character,elapsed,direction) {
-      const drop=THREE.MathUtils.smoothstep(elapsed,0,.38);
-      character.body.position.y=THREE.MathUtils.lerp(-.25,.38,drop);
-      character.body.rotation.x=.28*(1-drop);
-      character.body.rotation.z=direction*1.51*drop;
-      character.arms[0].rotation.x=-.74*drop;
-      character.arms[1].rotation.x=-.42*drop;
+      if (character.carriedItem) character.carriedItem.visible=false;
+      const drop=THREE.MathUtils.smoothstep(elapsed,0,floorContactTime);
+      character.body.position.set(0,0,0);
+      character.body.rotation.set(.12*Math.sin(drop*Math.PI),0,direction*Math.PI*.5*drop);
+      for (let i=0;i<2;i++) {
+        character.legs[i].rotation.x=(i ? .09 : -.11)*drop;
+        character.knees[i].rotation.x=-.09*drop;
+        character.ankles[i].rotation.x=0;
+        character.arms[i].rotation.x=-.57*drop;
+        character.arms[i].rotation.y=0;
+        character.arms[i].rotation.z=(i ? -.23 : .29)*drop;
+      }
+      // Resolve floor contact against the posed meshes, including boots and clothing.
+      if (character.floorRest===undefined || drop<1) {
+        const clearance=Math.max(0,.013-lowestBodyPoint(character));
+        character.body.position.y=clearance/character.root.scale.y;
+        if (drop===1) character.floorRest=character.body.position.y;
+      } else {
+        character.body.position.y=character.floorRest;
+      }
       if (elapsed>=fallTime) character.root.visible=false;
     }
 
@@ -1737,13 +1807,16 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
       const kings = sentries.filter((s) => s.king && s.defeated).length;
       const progress = document.getElementById('battleProgress');
       if (battlePhase === 'opening') {
-        objectiveEl.textContent = 'Defeat the first generals';
-        progress.textContent = `Generals ${opened}/3`;
+        objectiveEl.textContent = 'Level 1 · Defeat the first guards';
+        progress.textContent = `Guards ${opened}/3`;
       } else if (battlePhase === 'battle') {
-        objectiveEl.textContent = 'Defeat the army and the four kings';
-        progress.textContent = `Generals ${generals}/9 · Kings ${kings}/4`;
+        objectiveEl.textContent = 'Level 2 · Defeat the larger guard force';
+        progress.textContent = `Guards ${generals}/9`;
+      } else if (battlePhase==='kings') {
+        objectiveEl.textContent = 'Level 3 · Defeat the four kings';
+        progress.textContent = `Kings ${kings}/4`;
       } else if (battlePhase === 'finale') {
-        objectiveEl.textContent = 'Avram faces the defeated army';
+        objectiveEl.textContent = 'Avram faces the four kings';
         progress.textContent = 'The four kings guard Lot’s cage';
       } else {
         objectiveEl.textContent = allRescued ? 'Escort Lot and the travelers to the Golden Gate' : 'Lot is free. Find the three travelers.';
@@ -1805,10 +1878,15 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
       moveVelZ = 0;
 
       avram.root.visible = true;
+      avram.floorRest = undefined;
+      avram.gait = 0;
+      avram.phase = 0;
+      avram.body.position.x = 0;
+      poseCharacter(avram,1,0);
       avram.body.position.y = 0;
       avram.root.position.set(0, 0, 12);
       avram.root.rotation.set(0, 0, 0);
-      avram.body.scale.set(1, 1, 1);
+      avram.body.scale.set(.83, 1, .90);
 
       sentries.forEach((s) => {
         s.hp = s.maxHp;
@@ -1816,6 +1894,9 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
         s.windup = 0;
         s.alive = s.wave === 1;
         s.defeated = false;
+        s.fallElapsed = 0;
+        s.char.floorRest = undefined;
+        s.char.carriedItem.visible = true;
         s.alert = false;
         s.stunTimer = 0;
         s.attackCooldown = 0;
@@ -1931,10 +2012,15 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
       if (s.hp <= 0) {
         s.alive = false;
         s.defeated = true;
-        poseCharacter(s.char,1,0);
-        s.char.body.position.y = -.36;
-        s.char.body.rotation.x = .55;
-        s.char.body.rotation.z = .21;
+        s.fallElapsed=0;
+        if (s.king) {
+          // The four kings are disarmed here. The sand volley finishes them.
+          poseCharacter(s.char,1,0);
+          s.char.body.position.set(0,-.18,0);
+          s.char.body.rotation.set(.08,0,0);
+          s.char.legs[0].rotation.x=.75;
+          s.char.knees[0].rotation.x=-1.35;
+        }
         spawnDustBurst(s.char.root.position.x, s.char.root.position.z, 12, 0xfbbf24);
       }
       updateHUD();
@@ -2341,7 +2427,7 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
           if (isSprinting) spawnDustBurst(avram.root.position.x, avram.root.position.z, 2, 0xd7b48a);
         }
         const breathe = 1 + Math.sin(now * 3.5) * 0.025;
-        avram.body.scale.set(1 / Math.sqrt(squashY), squashY * breathe, 1 / Math.sqrt(squashY));
+        avram.body.scale.set(.83 / Math.sqrt(squashY), squashY * breathe, .90 / Math.sqrt(squashY));
         avram.body.rotation.x = speedNow > 1 ? -Math.min(0.22, speedNow * 0.02) : 0;
         shieldMesh.visible = isBlocking;
 
@@ -2407,7 +2493,14 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
 
         // Sentries AI & Stun-Wobble
         sentries.forEach((s) => {
-          if (!s.alive || gameState !== 'playing') return;
+          if (gameState !== 'playing') return;
+          if (!s.alive) {
+            if (s.defeated && !s.king && s.char.root.visible) {
+              s.fallElapsed+=dt;
+              poseFall(s.char,s.fallElapsed,s.fallSide);
+            }
+            return;
+          }
           const position = s.char.root.position;
           const previousX = position.x, previousZ = position.z;
           s.attackCooldown = Math.max(0, s.attackCooldown - dt);
@@ -2423,7 +2516,7 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
             const dxP = avram.root.position.x - s.char.root.position.x;
             const dzP = avram.root.position.z - s.char.root.position.z;
             const distP = Math.hypot(dxP, dzP);
-            if (distP < (s.wave===2 ? 12.8 : 8.5)) s.alert = true;
+            if (distP < (s.wave>1 ? 12.8 : 8.5)) s.alert = true;
             if (distP < 8.5 || s.alert) {
               s.char.root.rotation.y = Math.atan2(-dxP, -dzP);
               if (s.windup > 0) {
