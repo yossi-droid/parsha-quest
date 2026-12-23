@@ -590,6 +590,7 @@ button:focus-visible{outline:2px solid #fff6c9;outline-offset:3px}
       mesh.position.set(x, halfH, z);
       mesh.castShadow = true;
       scene.add(mesh);
+      if (type === 'crate') return;
       dynamicProps.push({
         mesh, x, y: halfH, z,
         vx: 0, vy: 0, vz: 0,
